@@ -582,7 +582,7 @@ onlyScreen('menu');
 requestAnimationFrame(frame);
 
 // Tarayıcı testleri için salt-okunur pencere (oyunun kendisi kullanmaz).
-window.__pirilti = {
+window.__flowers = {
   world,
   fx,
   sfx,

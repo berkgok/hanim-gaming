@@ -1,4 +1,4 @@
-import { SAVE_KEY } from './config.js';
+import { SAVE_KEY, OLD_SAVE_KEY } from './config.js';
 
 const reducedMotion =
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -15,12 +15,18 @@ const MAX_LEVEL = 9999;
 
 // Kayıt: en iyi skor, açılan bölüm, bölüm çiçekleri ve ayarlar. localStorage kapalıysa
 // (gizli sekme) oyun yine çalışır, sadece kaydetmez. Eski kayıtlarda `stars` yoktur;
-// alan eksikse boş kabul edilir, anahtar aynı kalır.
+// alan eksikse boş kabul edilir.
 export class Store {
   constructor() {
     this.data = structuredClone(DEFAULTS);
+    let migrate = false;
     try {
-      const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      let text = localStorage.getItem(SAVE_KEY);
+      if (text == null) {
+        text = localStorage.getItem(OLD_SAVE_KEY);
+        migrate = text != null;
+      }
+      const raw = JSON.parse(text || 'null');
       if (raw && typeof raw === 'object') {
         if (Number.isFinite(raw.best) && raw.best > 0) this.data.best = Math.floor(raw.best);
         if (Number.isInteger(raw.unlocked)) {
@@ -42,6 +48,15 @@ export class Store {
       }
     } catch {
       /* bozuk kayıt: varsayılanlarla devam */
+    }
+    if (migrate) {
+      // Eski addaki kaydı yeni anahtara taşı; yazılabildiyse eskisini sil.
+      this.save();
+      try {
+        if (localStorage.getItem(SAVE_KEY) != null) localStorage.removeItem(OLD_SAVE_KEY);
+      } catch {
+        /* silinemedi: sorun değil */
+      }
     }
   }
 

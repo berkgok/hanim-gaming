@@ -23,16 +23,17 @@ Site ve oyunların dili Türkçe.
 - Dışarıdan font, script ya da görsel yüklenmez; sesler Web Audio ile üretilir.
 - Önce telefon: dik ekran, dokunmatik, `touch-action`, güvenli alan boşlukları, en az 44px dokunma hedefleri.
 - Kayıtlar `localStorage`'da `hanim-gaming:<slug>:v<n>` anahtarıyla tutulur; ana sayfa en iyi skoru oradan okur.
+- Flowers'ın eski adı Pırıltı'ydı: `games/pirilti/index.html` yalnızca eski adresi `games/flowers/`'a yönlendirir, eski kayıt anahtarı (`hanim-gaming:pirilti:v1`) ilk açılışta yenisine taşınır. İkisi de kalmalı.
 - Yeni oyun eklemek: `games/<slug>/` klasörünü oluştur, `assets/js/games.js`'e kayıt ekle.
 - Var olan bir oyunun adını, karakterlerini, bölümlerini ya da görünümünü kopyalama; tür ve mekanik serbest, kimlik özgün olmalı.
 
 ## Test
 
-Simülasyon mantığı çizimden ayrı tutulur (`games/pirilti/js/world.js` gibi), böylece tarayıcı konsolunda
+Simülasyon mantığı çizimden ayrı tutulur (`games/flowers/js/world.js` gibi), böylece tarayıcı konsolunda
 hızlandırılmış bot ile bütün bölümler denenebilir. Sonra gerçek fare/dokunma/klavye olaylarıyla,
 masaüstü ve 375×812 görünümde oynayarak doğrula. Tarayıcı paneli gizliyken sayfa yavaşlar; fps ölçümü için paneli göster.
 
-Flowers'ın (klasör ve kayıt anahtarı eski adıyla `pirilti`) bölümleri elle yazılmaz, `games/pirilti/js/gen.js` üretir: bölüm numarası tohumdur, aynı numara herkeste
+Flowers'ın bölümleri elle yazılmaz, `games/flowers/js/gen.js` üretir: bölüm numarası tohumdur, aynı numara herkeste
 aynı bölümü verir. Üretim kurallarını ya da `motifs.js` içindeki şekilleri değiştirince `GEN_VERSION`'ı artır
 (yoksa oyuncunun bildiği bölümler sessizce değişir) ve 1–300 arası bölümleri tarayıp (erişilebilirlik, tuğla sayısı,
 bot ile bitirilebilirlik) yeniden doğrula.

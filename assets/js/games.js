@@ -2,11 +2,12 @@
 // ve oyunu games/<slug>/ klasörüne koy.
 export const games = [
   {
-    slug: 'pirilti',
+    slug: 'flowers',
     title: 'Flowers',
     genre: 'Tuğla kırma',
-    url: 'games/pirilti/',
-    thumb: 'games/pirilti/thumb.svg',
-    saveKey: 'hanim-gaming:pirilti:v1',
+    url: 'games/flowers/',
+    thumb: 'games/flowers/thumb.svg',
+    saveKey: 'hanim-gaming:flowers:v1',
+    oldSaveKey: 'hanim-gaming:pirilti:v1', // oyunun eski adı; oyun açılınca yeni anahtara taşınır
   },
 ];

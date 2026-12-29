@@ -46,7 +46,7 @@ for (const game of games) {
   if (game.desc) body.append(el('p', 'card-desc', game.desc));
 
   const foot = el('div', 'card-foot');
-  foot.append(el('span', 'card-best', progress(game.saveKey)));
+  foot.append(el('span', 'card-best', progress(game.saveKey) || (game.oldSaveKey ? progress(game.oldSaveKey) : '')));
   foot.append(el('span', 'card-play', 'Oyna'));
   body.append(foot);
 

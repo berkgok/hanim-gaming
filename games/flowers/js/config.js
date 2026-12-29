@@ -97,4 +97,6 @@ export const WEED_COUNT = 4;
 export const STONE_COUNT = 6;
 export const WEED_COLOR = '#7dbb4a';
 
-export const SAVE_KEY = 'hanim-gaming:pirilti:v1';
+export const SAVE_KEY = 'hanim-gaming:flowers:v1';
+// Oyunun adı Pırıltı iken kullanılan anahtar; kayıt ilk açılışta yenisine taşınır.
+export const OLD_SAVE_KEY = 'hanim-gaming:pirilti:v1';
