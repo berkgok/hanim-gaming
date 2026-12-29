@@ -1,0 +1,15 @@
+{
+  "name": "Hanım Gaming",
+  "short_name": "Hanım Gaming",
+  "description": "Hanımefendiye özel oyun köşesi",
+  "lang": "tr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0718",
+  "theme_color": "#160f2e",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

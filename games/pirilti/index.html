@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0718">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Pırıltı: raketi kaydır, bütün tuğlaları kır.">
+  <title>Pırıltı · Hanım Gaming</title>
+  <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud" class="idle">
+      <button id="btn-pause" class="hud-btn" type="button" aria-label="Duraklat">
+        <span class="pause-icon" aria-hidden="true"></span>
+      </button>
+      <div class="hud-item">
+        <span class="hud-label">Bölüm</span>
+        <span class="hud-value" id="hud-level">1</span>
+      </div>
+      <div class="hud-item hud-score">
+        <span class="hud-label">Skor</span>
+        <span class="hud-value" id="hud-score">0</span>
+      </div>
+      <div class="hud-item hud-lives">
+        <span class="hud-label">Can</span>
+        <span class="hud-value" id="hud-lives" aria-label="3 can">♥♥♥</span>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="game" aria-label="Oyun alanı"></canvas>
+
+      <div id="screens">
+        <section class="screen" id="screen-menu" aria-labelledby="menu-title">
+          <div class="panel">
+            <p class="eyebrow">Tuğla kırma</p>
+            <h1 id="menu-title">Pırıltı</h1>
+            <p class="sub" id="menu-best"></p>
+            <div class="buttons">
+              <button class="btn primary" id="btn-play" type="button" data-autofocus>Oyna</button>
+              <button class="btn" id="btn-levels" type="button">Bölüm Seç</button>
+              <button class="btn" id="btn-settings" type="button">Ayarlar</button>
+            </div>
+            <p class="howto">Raketi kaydır · Topu düşürme · Bütün tuğlaları kır</p>
+            <a class="link" href="../../index.html">← Diğer oyunlar</a>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-levels" aria-labelledby="levels-title" hidden>
+          <div class="panel">
+            <h2 id="levels-title">Bölüm Seç</h2>
+            <div class="level-grid" id="level-grid"></div>
+            <div class="buttons">
+              <button class="btn" type="button" data-back data-autofocus>Geri</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-settings" aria-labelledby="settings-title" hidden>
+          <div class="panel">
+            <h2 id="settings-title">Ayarlar</h2>
+            <div class="toggles">
+              <button class="toggle" id="set-sound" type="button" role="switch" aria-checked="true">
+                <span>Ses</span><span class="pill" aria-hidden="true"></span>
+              </button>
+              <button class="toggle" id="set-shake" type="button" role="switch" aria-checked="true">
+                <span>Ekran sarsıntısı</span><span class="pill" aria-hidden="true"></span>
+              </button>
+              <button class="toggle" id="set-haptics" type="button" role="switch" aria-checked="true">
+                <span>Titreşim (telefon)</span><span class="pill" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="buttons">
+              <button class="btn primary" type="button" data-back data-autofocus>Tamam</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-pause" aria-labelledby="pause-title" hidden>
+          <div class="panel">
+            <h2 id="pause-title">Duraklatıldı</h2>
+            <div class="buttons">
+              <button class="btn primary" id="btn-resume" type="button" data-autofocus>Devam Et</button>
+              <button class="btn" id="btn-restart" type="button">Bölümü Baştan Başlat</button>
+              <button class="btn" id="btn-pause-settings" type="button">Ayarlar</button>
+              <button class="btn ghost" id="btn-pause-menu" type="button">Ana Menü</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-clear" aria-labelledby="clear-title" hidden>
+          <div class="panel">
+            <p class="eyebrow" id="clear-name"></p>
+            <h2 id="clear-title">Bölüm tamam!</h2>
+            <p class="big" id="clear-score">0</p>
+            <p class="sub" id="clear-note"></p>
+            <div class="buttons">
+              <button class="btn primary" id="btn-next" type="button" data-autofocus>Sonraki Bölüm</button>
+              <button class="btn ghost" id="btn-clear-menu" type="button">Ana Menü</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-over" aria-labelledby="over-title" hidden>
+          <div class="panel">
+            <h2 id="over-title">Top kaçtı!</h2>
+            <p class="big" id="over-score">0</p>
+            <p class="sub" id="over-note"></p>
+            <div class="buttons">
+              <button class="btn primary" id="btn-retry" type="button" data-autofocus>Tekrar Dene</button>
+              <button class="btn ghost" id="btn-over-menu" type="button">Ana Menü</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-win" aria-labelledby="win-title" hidden>
+          <div class="panel">
+            <p class="eyebrow">Bütün bölümler bitti</p>
+            <h2 id="win-title">Tebrikler! 💖</h2>
+            <p class="big" id="win-score">0</p>
+            <p class="sub" id="win-note"></p>
+            <div class="buttons">
+              <button class="btn primary" id="btn-again" type="button" data-autofocus>Baştan Oyna</button>
+              <button class="btn ghost" id="btn-win-menu" type="button">Ana Menü</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="rotate" role="status">
+    <div>
+      <div class="phone" aria-hidden="true"></div>
+      <p>Telefonu dik tut</p>
+    </div>
+  </div>
+
+  <noscript><p style="color:#fff;padding:24px">Oyun için JavaScript açık olmalı.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
