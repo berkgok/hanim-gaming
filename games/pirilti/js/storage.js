@@ -7,21 +7,32 @@ const DEFAULTS = {
   v: 1,
   best: 0,
   unlocked: 1,
+  stars: {}, // bölüm numarası -> kazanılan çiçek (1..3)
   settings: { sound: true, shake: !reducedMotion, haptics: true },
 };
 
-// Kayıt: en iyi skor, açılan bölüm ve ayarlar. localStorage kapalıysa (gizli sekme)
-// oyun yine çalışır, sadece kaydetmez.
+const MAX_LEVEL = 9999;
+
+// Kayıt: en iyi skor, açılan bölüm, bölüm çiçekleri ve ayarlar. localStorage kapalıysa
+// (gizli sekme) oyun yine çalışır, sadece kaydetmez. Eski kayıtlarda `stars` yoktur;
+// alan eksikse boş kabul edilir, anahtar aynı kalır.
 export class Store {
-  constructor(maxLevel) {
-    this.maxLevel = maxLevel;
+  constructor() {
     this.data = structuredClone(DEFAULTS);
     try {
       const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
       if (raw && typeof raw === 'object') {
         if (Number.isFinite(raw.best) && raw.best > 0) this.data.best = Math.floor(raw.best);
         if (Number.isInteger(raw.unlocked)) {
-          this.data.unlocked = Math.min(Math.max(raw.unlocked, 1), maxLevel);
+          this.data.unlocked = Math.min(Math.max(raw.unlocked, 1), MAX_LEVEL);
+        }
+        if (raw.stars && typeof raw.stars === 'object') {
+          for (const [key, val] of Object.entries(raw.stars)) {
+            const n = Number(key);
+            if (Number.isInteger(n) && n >= 1 && n <= MAX_LEVEL && Number.isInteger(val) && val >= 1 && val <= 3) {
+              this.data.stars[n] = val;
+            }
+          }
         }
         if (raw.settings && typeof raw.settings === 'object') {
           for (const key of Object.keys(DEFAULTS.settings)) {
@@ -57,10 +68,28 @@ export class Store {
   }
 
   unlock(level) {
-    const next = Math.min(level, this.maxLevel);
+    const next = Math.min(level, MAX_LEVEL);
     if (next > this.data.unlocked) {
       this.data.unlocked = next;
       this.save();
     }
+  }
+
+  starsOf(level) {
+    return this.data.stars[level] || 0;
+  }
+
+  /** Bölümün çiçek sayısını kaydeder; yalnızca öncekinden iyiyse yazar. */
+  setStars(level, n) {
+    if (n > this.starsOf(level)) {
+      this.data.stars[level] = n;
+      this.save();
+    }
+  }
+
+  totalStars() {
+    let sum = 0;
+    for (const key in this.data.stars) sum += this.data.stars[key];
+    return sum;
   }
 }

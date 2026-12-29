@@ -3,12 +3,10 @@
 export const games = [
   {
     slug: 'pirilti',
-    title: 'Pırıltı',
+    title: 'Flowers',
     genre: 'Tuğla kırma',
-    desc: 'Raketi kaydır, topu düşürme, bütün tuğlaları parlat. 12 bölüm, bombalar ve sürpriz güçler.',
     url: 'games/pirilti/',
     thumb: 'games/pirilti/thumb.svg',
     saveKey: 'hanim-gaming:pirilti:v1',
-    badge: 'Yeni',
   },
 ];

@@ -3,25 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0c0718">
+  <meta name="theme-color" content="#fbf3e4">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="Pırıltı: raketi kaydır, bütün tuğlaları kır.">
-  <title>Pırıltı · Hanım Gaming</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Flowers">
+  <title>Flowers · Hanım Gaming</title>
   <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="../../manifest.webmanifest">
   <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
+  <!-- Çiçek simgesi: canlar ve bölüm puanı için. Renkleri CSS değişkenlerinden gelir. -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="i-blossom" viewBox="0 0 24 24">
+      <g style="fill:var(--petal);stroke:var(--edge);stroke-width:1.3">
+        <circle cx="12" cy="5.4" r="3.9"/>
+        <circle cx="17.7" cy="8.7" r="3.9"/>
+        <circle cx="17.7" cy="15.3" r="3.9"/>
+        <circle cx="12" cy="18.6" r="3.9"/>
+        <circle cx="6.3" cy="15.3" r="3.9"/>
+        <circle cx="6.3" cy="8.7" r="3.9"/>
+        <circle cx="12" cy="12" r="3.7" style="fill:var(--core)"/>
+      </g>
+    </symbol>
+  </svg>
+
   <div id="app">
     <header id="hud" class="idle">
       <button id="btn-pause" class="hud-btn" type="button" aria-label="Duraklat">
         <span class="pause-icon" aria-hidden="true"></span>
       </button>
-      <div class="hud-item">
-        <span class="hud-label">Bölüm</span>
-        <span class="hud-value" id="hud-level">1</span>
+      <div class="hud-item hud-level">
+        <span class="hud-label" id="hud-level">Bölüm 1</span>
+        <span class="hud-value" id="hud-name">Papatya</span>
       </div>
       <div class="hud-item hud-score">
         <span class="hud-label">Skor</span>
@@ -29,8 +44,9 @@
       </div>
       <div class="hud-item hud-lives">
         <span class="hud-label">Can</span>
-        <span class="hud-value" id="hud-lives" aria-label="3 can">♥♥♥</span>
+        <span class="hud-value" id="hud-lives" role="img" aria-label="3 can"></span>
       </div>
+      <div id="hud-progress" aria-hidden="true"><i id="hud-bar"></i></div>
     </header>
 
     <main id="stage">
@@ -39,26 +55,39 @@
       <div id="screens">
         <section class="screen" id="screen-menu" aria-labelledby="menu-title">
           <div class="panel">
-            <p class="eyebrow">Tuğla kırma</p>
-            <h1 id="menu-title">Pırıltı</h1>
-            <p class="sub" id="menu-best"></p>
+            <h1 id="menu-title" class="wordmark" aria-label="Flowers">
+              <span aria-hidden="true">F</span><span aria-hidden="true">l</span><span aria-hidden="true">o</span><span aria-hidden="true">w</span><span aria-hidden="true">e</span><span aria-hidden="true">r</span><span aria-hidden="true">s</span>
+            </h1>
+            <div class="stats">
+              <div class="stat">
+                <svg class="blossom on" aria-hidden="true"><use href="#i-blossom"/></svg>
+                <b id="menu-blossoms">0</b>
+                <small>çiçek</small>
+              </div>
+              <div class="stat">
+                <b id="menu-best">0</b>
+                <small>en iyi skor</small>
+              </div>
+            </div>
             <div class="buttons">
-              <button class="btn primary" id="btn-play" type="button" data-autofocus>Oyna</button>
-              <button class="btn" id="btn-levels" type="button">Bölüm Seç</button>
+              <button class="btn primary two-line" id="btn-play" type="button" data-autofocus>
+                <span id="play-label">Oyna</span>
+                <small id="play-sub"></small>
+              </button>
+              <button class="btn" id="btn-levels" type="button">Bahçe Yolu</button>
               <button class="btn" id="btn-settings" type="button">Ayarlar</button>
             </div>
-            <p class="howto">Raketi kaydır · Topu düşürme · Bütün tuğlaları kır</p>
             <a class="link" href="../../index.html">← Diğer oyunlar</a>
           </div>
         </section>
 
         <section class="screen" id="screen-levels" aria-labelledby="levels-title" hidden>
-          <div class="panel">
-            <h2 id="levels-title">Bölüm Seç</h2>
-            <div class="level-grid" id="level-grid"></div>
-            <div class="buttons">
-              <button class="btn" type="button" data-back data-autofocus>Geri</button>
-            </div>
+          <div class="panel sheet">
+            <header class="sheet-head">
+              <h2 id="levels-title">Bahçe Yolu</h2>
+              <button class="btn small" type="button" data-back data-autofocus>Kapat</button>
+            </header>
+            <div class="map" id="map"></div>
           </div>
         </section>
 
@@ -84,7 +113,8 @@
 
         <section class="screen" id="screen-pause" aria-labelledby="pause-title" hidden>
           <div class="panel">
-            <h2 id="pause-title">Duraklatıldı</h2>
+            <p class="eyebrow" id="pause-name"></p>
+            <h2 id="pause-title">Mola</h2>
             <div class="buttons">
               <button class="btn primary" id="btn-resume" type="button" data-autofocus>Devam Et</button>
               <button class="btn" id="btn-restart" type="button">Bölümü Baştan Başlat</button>
@@ -97,6 +127,7 @@
         <section class="screen" id="screen-clear" aria-labelledby="clear-title" hidden>
           <div class="panel">
             <p class="eyebrow" id="clear-name"></p>
+            <div class="blossoms big" id="clear-blossoms" role="img"></div>
             <h2 id="clear-title">Bölüm tamam!</h2>
             <p class="big" id="clear-score">0</p>
             <p class="sub" id="clear-note"></p>
@@ -109,25 +140,13 @@
 
         <section class="screen" id="screen-over" aria-labelledby="over-title" hidden>
           <div class="panel">
+            <p class="eyebrow" id="over-name"></p>
             <h2 id="over-title">Top kaçtı!</h2>
             <p class="big" id="over-score">0</p>
             <p class="sub" id="over-note"></p>
             <div class="buttons">
               <button class="btn primary" id="btn-retry" type="button" data-autofocus>Tekrar Dene</button>
               <button class="btn ghost" id="btn-over-menu" type="button">Ana Menü</button>
-            </div>
-          </div>
-        </section>
-
-        <section class="screen" id="screen-win" aria-labelledby="win-title" hidden>
-          <div class="panel">
-            <p class="eyebrow">Bütün bölümler bitti</p>
-            <h2 id="win-title">Tebrikler! 💖</h2>
-            <p class="big" id="win-score">0</p>
-            <p class="sub" id="win-note"></p>
-            <div class="buttons">
-              <button class="btn primary" id="btn-again" type="button" data-autofocus>Baştan Oyna</button>
-              <button class="btn ghost" id="btn-win-menu" type="button">Ana Menü</button>
             </div>
           </div>
         </section>
@@ -142,7 +161,7 @@
     </div>
   </div>
 
-  <noscript><p style="color:#fff;padding:24px">Oyun için JavaScript açık olmalı.</p></noscript>
+  <noscript><p style="padding:24px">Oyun için JavaScript açık olmalı.</p></noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

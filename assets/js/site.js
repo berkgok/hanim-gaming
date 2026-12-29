@@ -3,12 +3,21 @@ import { games } from './games.js';
 const grid = document.getElementById('games');
 const fmt = new Intl.NumberFormat('tr-TR');
 
-function bestScore(key) {
+/** Oyunun kaydından ana sayfada gösterilecek özet: en iyi skor ve (varsa) toplanan çiçekler. */
+function progress(key) {
   try {
     const data = JSON.parse(localStorage.getItem(key) || 'null');
-    return data && Number.isFinite(data.best) && data.best > 0 ? data.best : 0;
+    if (!data || typeof data !== 'object') return '';
+    const parts = [];
+    let flowers = 0;
+    if (data.stars && typeof data.stars === 'object') {
+      for (const n of Object.values(data.stars)) if (Number.isInteger(n) && n > 0) flowers += n;
+    }
+    if (flowers > 0) parts.push(`${fmt.format(flowers)} çiçek`);
+    if (Number.isFinite(data.best) && data.best > 0) parts.push(fmt.format(data.best));
+    return parts.join(' · ');
   } catch {
-    return 0;
+    return '';
   }
 }
 
@@ -34,11 +43,10 @@ for (const game of games) {
   const body = el('div', 'card-body');
   body.append(el('p', 'card-genre', game.genre));
   body.append(el('h3', 'card-title', game.title));
-  body.append(el('p', 'card-desc', game.desc));
+  if (game.desc) body.append(el('p', 'card-desc', game.desc));
 
   const foot = el('div', 'card-foot');
-  const best = bestScore(game.saveKey);
-  foot.append(el('span', 'card-best', best ? `En iyi skor: ${fmt.format(best)}` : 'Henüz oynanmadı'));
+  foot.append(el('span', 'card-best', progress(game.saveKey)));
   foot.append(el('span', 'card-play', 'Oyna'));
   body.append(foot);
 
@@ -46,10 +54,3 @@ for (const game of games) {
   grid.append(card);
 }
 
-const soon = el('div', 'card card-soon');
-const soonBody = el('div', 'card-body');
-soonBody.append(el('p', 'card-genre', 'Yakında'));
-soonBody.append(el('h3', 'card-title', 'Sıradaki oyun'));
-soonBody.append(el('p', 'card-desc', 'Canın ne oynamak isterse söyle, buraya eklensin.'));
-soon.append(soonBody);
-grid.append(soon);

@@ -165,6 +165,41 @@ export class Sfx {
       case 'ui':
         this.tone({ type: 'sine', f: 660, dur: 0.05, vol: 0.1 });
         break;
+      case 'dig':
+        this.noise({ dur: 0.28, vol: 0.3, f: 700, f2: 160 });
+        this.tone({ type: 'sine', f: 150, f2: 70, dur: 0.22, vol: 0.25 });
+        break;
+      case 'bees':
+        this.tone({ type: 'sawtooth', f: 210, f2: 250, dur: 0.55, vol: 0.06 });
+        this.tone({ type: 'sawtooth', f: 222, f2: 236, dur: 0.55, vol: 0.06 });
+        break;
+      case 'sting':
+        if (this.throttle('sting', 40)) return;
+        this.tone({ type: 'square', f: 1320, f2: 990, dur: 0.04, vol: 0.06 });
+        break;
+      case 'ivy':
+        [0, 1, 2, 3, 4].forEach((s, i) => this.tone({ type: 'sine', f: this.note(s + 3), dur: 0.09, vol: 0.14, delay: i * 0.04 }));
+        break;
+      case 'rainbow':
+        [0, 2, 4, 5, 7, 9].forEach((s, i) => this.tone({ type: 'triangle', f: this.note(s + 2), dur: 0.14, vol: 0.16, delay: i * 0.07 }));
+        break;
+      case 'grow':
+        if (this.throttle('grow', 60)) return;
+        this.tone({ type: 'triangle', f: 196, f2: 262, dur: 0.12, vol: 0.14 });
+        break;
+      case 'caw':
+        if (this.throttle('caw', 120)) return;
+        this.tone({ type: 'sawtooth', f: 620, f2: 420, dur: 0.14, vol: 0.1 });
+        this.tone({ type: 'sawtooth', f: 580, f2: 380, dur: 0.16, vol: 0.1, delay: 0.17 });
+        break;
+      case 'stun':
+        this.tone({ type: 'square', f: 180, f2: 90, dur: 0.18, vol: 0.14 });
+        this.noise({ dur: 0.12, vol: 0.14, f: 2400, type: 'bandpass', q: 2 });
+        break;
+      case 'thump':
+        if (this.throttle('thump', 50)) return;
+        this.tone({ type: 'sine', f: 120, f2: 70, dur: 0.1, vol: 0.22 });
+        break;
       default:
         break;
     }

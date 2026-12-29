@@ -1,20 +1,24 @@
 import {
   W, H, COLS, BRICK_W, BRICK_H, CELL_W, CELL_H, GRID_X, GRID_Y,
-  PADDLE, BALL, COLORS, BRICK_TYPES, POWERS, START_LIVES, MAX_LIVES, SHIELD_Y, CLEAR_BONUS,
+  PADDLE, BALL, COLORS, POINTS, STONE_COLOR, BOMB_COLOR, POWERS, START_LIVES, MAX_LIVES, SHIELD_Y, CLEAR_BONUS,
+  IVY_CHARGES, IVY_MAX, BEE_COUNT, WEED_COUNT, STONE_COUNT, WEED_COLOR, BAD_GAP, WIND_PUSH, THORN_STUN,
 } from './config.js';
-import { LEVELS } from './levels.js';
+import { makeLevel } from './gen.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const POWER_KEYS = Object.keys(POWERS);
 const MIN_UY = 0.2; // top bundan daha yatay gidemez (sonsuz yatay sekme olmasın)
+const NEAR = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+/** Top bu tuğlayı kıramaz: taş ya da geçici olarak taşlaşmış. */
+const solid = (br) => br.type === 'metal' || br.stone === true;
 
-function parseCell(ch) {
-  if (ch === 'S') return { type: 'silver', color: BRICK_TYPES.silver.color };
-  if (ch === 'G') return { type: 'gold', color: BRICK_TYPES.gold.color };
-  if (ch === '#') return { type: 'metal', color: BRICK_TYPES.metal.color };
-  if (ch === '*') return { type: 'bomb', color: BRICK_TYPES.bomb.color };
-  if (COLORS[ch]) return { type: 'normal', color: COLORS[ch] };
-  return null;
+// Üreticinin hücresini oyun tuğlasına çevirir. Çok vuruşlu tuğla rengini korur
+// (papatyanın sarı göbeği sarı kalır); dayanıklılığı çizimde ayrıca gösterilir.
+function brickSpec(cell) {
+  if (cell.t === 'm') return { type: 'metal', color: STONE_COLOR, hp: Infinity, points: 0 };
+  if (cell.t === 'b') return { type: 'bomb', color: BOMB_COLOR, hp: 1, points: POINTS.bomb };
+  const type = cell.hp >= 3 ? 'gold' : cell.hp === 2 ? 'silver' : 'normal';
+  return { type, color: COLORS[cell.k], hp: cell.hp, points: POINTS[cell.hp] };
 }
 
 // Oyunun bütün kuralları burada; çizim ve ses bilmez. Olan biteni `events`
@@ -38,45 +42,64 @@ export class World {
   }
 
   loadLevel(n) {
-    const def = LEVELS[n - 1];
+    const def = makeLevel(n);
     this.level = n;
     this.name = def.name;
+    this.garden = def.garden;
     this.grid = [];
     this.bricks = [];
     this.remaining = 0;
-    def.rows.forEach((row, r) => {
+    def.cells.forEach((row, r) => {
       const line = new Array(COLS).fill(null);
       for (let c = 0; c < COLS; c++) {
-        const cell = parseCell(row[c]);
-        if (!cell) continue;
-        const hp = BRICK_TYPES[cell.type].hp;
+        if (!row[c]) continue;
+        const spec = brickSpec(row[c]);
         const brick = {
           c, r,
           x: GRID_X + c * CELL_W,
           y: GRID_Y + r * CELL_H,
           w: BRICK_W,
           h: BRICK_H,
-          type: cell.type,
-          color: cell.color,
-          hp,
-          maxHp: hp,
+          type: spec.type,
+          color: spec.color,
+          points: spec.points,
+          hp: spec.hp,
+          maxHp: spec.hp,
           alive: true,
         };
         line[c] = brick;
         this.bricks.push(brick);
-        if (cell.type !== 'metal') this.remaining++;
+        if (spec.type !== 'metal') this.remaining++;
       }
       this.grid.push(line);
     });
     this.total = this.remaining;
-    this.baseSpeed = Math.min(BALL.base + (n - 1) * BALL.perLevel, BALL.maxBase);
+    this.lost = 0; // bu bölümde kaçan can (çiçek puanı için)
+    // İlk bahçede hız bölüm bölüm artar; sonrakilerde her bahçe biraz yavaş başlar.
+    this.baseSpeed = n <= 10
+      ? Math.min(BALL.base + (n - 1) * BALL.perLevel, BALL.maxBase)
+      : BALL.maxBase - 40 + def.pos * 4;
     this.speed = this.baseSpeed;
     this.paddle = { x: W / 2, px: W / 2, y: PADDLE.y, w: PADDLE.w, h: PADDLE.h };
     this.balls = [];
     this.drops = [];
     this.lasers = [];
     this.blasts = [];
-    this.fx = { wide: 0, narrow: 0, fire: 0, laser: 0, sticky: 0, slow: 0, fast: 0 };
+    this.pellets = []; // tohumlar ve yağmur damlaları
+    this.bees = [];
+    this.queue = []; // gecikmeli tuğla hasarları (sarmaşık, gökkuşağı)
+    this.fx = {
+      wide: 0, narrow: 0, fire: 0, laser: 0, sticky: 0, slow: 0, fast: 0,
+      big: 0, seeds: 0, rain: 0, moth: 0, worm: 0, stone: 0, wind: 0, thorn: 0, crow: 0,
+    };
+    this.windDir = 1;
+    this.stun = 0; // raketin dikenden dolayı kıpırdayamadığı süre
+    this.crow = null;
+    this.badGap = 12; // son zararlı güçten beri geçen süre (bölüm başında biraz nefes)
+    this.ivy = 0; // kalan sarmaşık vuruşu
+    this.rad = BALL.r; // topun o anki yarıçapı (Balkabağı büyütür)
+    this.cloud = { x: W / 2, px: W / 2 };
+    this.rainT = 0;
     this.shield = false;
     this.combo = 0;
     this.sinceDrop = 5;
@@ -93,7 +116,7 @@ export class World {
 
   spawnBall() {
     const p = this.paddle;
-    const y = p.y - BALL.r - 0.5;
+    const y = p.y - this.rad - 0.5;
     this.balls.push({ x: p.x, y, px: p.x, py: y, vx: 0, vy: 0, stuck: true, off: 0, held: 0 });
     this.serving = true;
   }
@@ -137,11 +160,17 @@ export class World {
     if (this.cleared || this.over) return;
     this.time += dt;
     const p = this.paddle;
-    const r = BALL.r;
+    const targetR = this.fx.big > 0 ? BALL.big : BALL.r;
+    this.rad += (targetR - this.rad) * Math.min(1, dt * 10);
+    if (Math.abs(targetR - this.rad) < 0.05) this.rad = targetR;
+    const r = this.rad;
 
     // --- raket
     p.px = p.x;
-    if (input.mode === 'keys') {
+    this.badGap += dt;
+    if (this.stun > 0) {
+      this.stun -= dt;
+    } else if (input.mode === 'keys') {
       p.x += input.axis * PADDLE.keySpeed * dt;
     } else {
       const max = PADDLE.pointerSpeed * dt;
@@ -160,8 +189,11 @@ export class World {
         this.fx[kind] = 0;
         this.emit('fxend', { kind });
         if (kind === 'sticky' && !this.serving) this.launch();
+        if (kind === 'stone') this.clearStone();
       }
     }
+
+    this.stepExtras(dt);
 
     // --- lazer
     if (this.fx.laser > 0 && !this.serving) {
@@ -210,12 +242,34 @@ export class World {
         continue;
       }
 
+      if (b.dive > 0) {
+        // Solucan toprağın altında: süre dolunca başka bir yerden yukarı çıkar.
+        b.dive -= dt;
+        if (b.dive <= 0) {
+          const a = (Math.random() - 0.5) * 1.1;
+          b.dive = 0;
+          b.x = b.diveX;
+          b.y = H + r;
+          b.px = b.x;
+          b.py = b.y;
+          b.vx = sp * Math.sin(a);
+          b.vy = -sp * Math.cos(a);
+          this.emit('dig', { x: b.x, out: true });
+        }
+        continue;
+      }
+
       // Hızı hedefe sabitle, fazla yatay açıyı dikleştir.
       let len = Math.hypot(b.vx, b.vy);
       if (len < 1e-6) {
         b.vx = 0;
         b.vy = -1;
         len = 1;
+      }
+      if (this.fx.wind > 0) {
+        // Rüzgâr: hız sabit kalır, yön yavaş yavaş yana kayar.
+        b.vx += this.windDir * WIND_PUSH * dt;
+        len = Math.hypot(b.vx, b.vy);
       }
       let ux = b.vx / len;
       let uy = b.vy / len;
@@ -246,13 +300,23 @@ export class World {
       this.collideBricks(b);
       this.collidePaddle(b);
 
-      if (this.shield && b.vy > 0 && b.y + r >= SHIELD_Y) {
+      const worm = this.fx.worm > 0;
+      if (this.shield && !worm && b.vy > 0 && b.y + r >= SHIELD_Y) {
         b.y = SHIELD_Y - r;
         b.vy = -Math.abs(b.vy);
         this.shield = false;
         this.emit('shield', { x: b.x, y: SHIELD_Y });
       }
-      if (b.y - r > H + 12) this.balls.splice(i, 1);
+      if (worm && b.y > H + r) {
+        // Solucan düşmez: toprağa dalar.
+        b.dive = 0.6;
+        b.diveX = this.digSpot(b.x);
+        b.px = b.x;
+        b.py = b.y;
+        this.emit('dig', { x: clamp(b.x, 12, W - 12), out: false });
+      } else if (b.y - r > H + 12) {
+        this.balls.splice(i, 1);
+      }
     }
 
     // --- düşen güçler
@@ -300,7 +364,7 @@ export class World {
       if (this.stall > 9) {
         this.stall = 4;
         for (const b of this.balls) {
-          if (b.stuck) continue;
+          if (b.stuck || b.dive > 0) continue;
           const a = (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.25);
           const cos = Math.cos(a);
           const sin = Math.sin(a);
@@ -325,7 +389,7 @@ export class World {
   }
 
   collideBricks(b) {
-    const r = BALL.r;
+    const r = this.rad;
     const c0 = Math.max(Math.floor((b.x - r - GRID_X) / CELL_W), 0);
     const c1 = Math.min(Math.floor((b.x + r - GRID_X) / CELL_W), COLS - 1);
     const r0 = Math.max(Math.floor((b.y - r - GRID_Y) / CELL_H), 0);
@@ -356,9 +420,20 @@ export class World {
         }
       }
     }
-    if (!best) return;
+    if (!best) {
+      b.ghost = false;
+      return;
+    }
+    // Kelebek Topu: yukarı çıkarken tuğlaların içinden geçer, inerken vurur. Güç top
+    // bir tuğlanın içindeyken biterse, top o tuğla dizisinden çıkana kadar geçmeye devam eder.
+    if (b.vy < 0 && (this.fx.moth > 0 || b.ghost)) {
+      b.ghost = true;
+      return;
+    }
+    b.ghost = false;
 
-    const pierce = this.fx.fire > 0 && best.type !== 'metal';
+    const hard = solid(best);
+    const pierce = (this.fx.fire > 0 || this.fx.worm > 0) && !hard;
     if (!pierce) {
       // Hızı çevirmek yerine tuğladan uzağa yönlendir: aynı tuğlaya iki kez çarpıp
       // içinden geçme hatası olmaz.
@@ -391,12 +466,16 @@ export class World {
       }
     }
     this.hitBrick(best, pierce ? 99 : 1);
+    if (hard) return;
+    if (this.fx.big > 0) this.splash(best);
+    if (this.ivy > 0 && best.type !== 'bomb') this.spreadIvy(best);
+    if (this.fx.seeds > 0) this.spawnSeeds(b);
   }
 
   collidePaddle(b) {
     if (b.vy <= 0) return;
     const p = this.paddle;
-    const r = BALL.r;
+    const r = this.rad;
     const bottom = b.y + r;
     // Top raketin üst yüzüne yukarıdan geldiyse sektir; yandan/alttan geçtiyse kaçmıştır.
     if (bottom < p.y || b.py + r > p.y + 8) return;
@@ -470,7 +549,7 @@ export class World {
       let any = false;
       for (const h of hits) {
         if (!h) continue;
-        if (h.type === 'metal') return false;
+        if (solid(h)) return false;
         any = true;
       }
       if (any) return true;
@@ -481,7 +560,7 @@ export class World {
   hitBrick(br, dmg) {
     const cx = br.x + br.w / 2;
     const cy = br.y + br.h / 2;
-    if (br.type === 'metal') {
+    if (solid(br)) {
       this.emit('metal', { x: cx, y: cy, bx: br.x, by: br.y });
       return;
     }
@@ -507,14 +586,17 @@ export class World {
     this.dry = 0;
     this.combo++;
     const mult = Math.min(1 + (this.combo - 1) * 0.1, 3);
-    const pts = Math.round((BRICK_TYPES[br.type].points * mult) / 5) * 5;
+    const pts = Math.round((br.points * mult) / 5) * 5;
     this.score += pts;
     this.speed = Math.min(this.speed + BALL.ramp, this.baseSpeed * BALL.maxMul);
     const x = br.x + br.w / 2;
     const y = br.y + br.h / 2;
-    this.emit('break', { x, y, color: br.type === 'bomb' ? '#ffb347' : br.color, kind: br.type, combo: this.combo, pts });
+    this.emit('break', { x, y, color: br.type === 'bomb' ? '#ff9248' : br.color, kind: br.type, combo: this.combo, pts });
     if (br.type === 'bomb') this.blasts.push({ c: br.c, r: br.r, t: 0.07 });
     else this.maybeDrop(x, y);
+    if (this.fx.thorn > 0 && Math.random() < 0.3 && this.pellets.filter((s) => s.kind === 'thorn').length < 4) {
+      this.pellets.push({ kind: 'thorn', x, y, px: x, py: y, vx: 0, vy: 230, life: 9 });
+    }
   }
 
   explode(c, r) {
@@ -524,7 +606,7 @@ export class World {
       if (!row) continue;
       for (let dc = -1; dc <= 1; dc++) {
         const n = row[c + dc];
-        if (n && n.alive && n.type !== 'metal') this.destroyBrick(n);
+        if (n && n.alive && !solid(n)) this.destroyBrick(n);
       }
     }
   }
@@ -537,6 +619,7 @@ export class World {
     if (Math.random() >= chance) return;
     this.sinceDrop = 0;
     const kind = this.pickPower();
+    if (!POWERS[kind].good) this.badGap = 0;
     this.drops.push({ x: clamp(x, 24, W - 24), y, py: y, vy: 150, kind, t: 0 });
     this.emit('drop', { kind });
   }
@@ -544,12 +627,21 @@ export class World {
   pickPower() {
     const pool = [];
     let total = 0;
+    const f = this.fx;
+    const badOk = this.badGap >= BAD_GAP
+      && !(f.narrow > 0 || f.fast > 0 || f.stone > 0 || f.wind > 0 || f.thorn > 0 || f.crow > 0)
+      && this.drops.every((d) => POWERS[d.kind].good);
     for (const k of POWER_KEYS) {
       const spec = POWERS[k];
       if (spec.minLevel > this.level) continue;
+      if (!spec.good && !badOk) continue;
       if (k === 'shield' && this.shield) continue;
       if (k === 'life' && this.lives >= MAX_LIVES) continue;
       if (k === 'multi' && this.balls.length >= 6) continue;
+      if (k === 'worm' && this.fx.worm > 0) continue;
+      if (k === 'ivy' && this.ivy > 0) continue;
+      if (k === 'weed' && this.total - this.remaining < 8) continue; // geri bitecek tuğla olsun
+      if (k === 'stone' && (this.fx.stone > 0 || this.remaining < 12)) continue;
       pool.push(k);
       total += spec.weight;
     }
@@ -583,7 +675,40 @@ export class World {
       case 'fire':
       case 'laser':
       case 'sticky':
+      case 'big':
+      case 'seeds':
+      case 'rain':
+      case 'moth':
+      case 'worm':
+      case 'thorn':
         this.fx[kind] = spec.dur;
+        break;
+      case 'wind':
+        this.fx.wind = spec.dur;
+        this.windDir = Math.random() < 0.5 ? -1 : 1;
+        break;
+      case 'crow':
+        this.fx.crow = spec.dur;
+        if (!this.crow) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.crow = { x: W / 2 - side * (W / 2 + 40), y: 170, px: 0, py: 170, face: side };
+          this.crow.px = this.crow.x;
+        }
+        break;
+      case 'ivy':
+        this.ivy = IVY_CHARGES;
+        break;
+      case 'bees':
+        this.spawnBees(x, y);
+        break;
+      case 'rainbow':
+        this.rainbow();
+        break;
+      case 'weed':
+        this.growWeeds();
+        break;
+      case 'stone':
+        this.petrify();
         break;
       case 'shield':
         this.shield = true;
@@ -616,11 +741,359 @@ export class World {
     }
   }
 
+  // ---------- bahçe güçleri ----------
+
+  /** Tohumlar, yağmur, arılar ve gecikmeli hasarlar: toplardan bağımsız ilerleyenler. */
+  stepExtras(dt) {
+    // --- yağmur bulutu
+    this.cloud.px = this.cloud.x;
+    if (this.fx.rain > 0) {
+      this.cloud.x = W / 2 + Math.sin(this.time * 1.1) * 185;
+      if (!this.serving) {
+        this.rainT -= dt;
+        if (this.rainT <= 0) {
+          this.rainT = 0.2;
+          const x = clamp(this.cloud.x + (Math.random() - 0.5) * 52, 6, W - 6);
+          this.pellets.push({ kind: 'drop', x, y: 46, px: x, py: 46, vx: 0, vy: 440, life: 9 });
+        }
+      }
+    }
+
+    // --- tohumlar ve damlalar: ilk değdiği tuğlaya bir vuruş
+    for (let i = this.pellets.length - 1; i >= 0; i--) {
+      const s = this.pellets[i];
+      s.px = s.x;
+      s.py = s.y;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.life -= dt;
+      if (s.kind === 'thorn') {
+        // Diken tuğlalara takılmaz; rakete değerse raketi kısa süre kilitler.
+        const p = this.paddle;
+        if (s.y >= p.y - 5 && s.y <= p.y + p.h + 5 && Math.abs(s.x - p.x) <= p.w / 2 + 7) {
+          this.stun = THORN_STUN;
+          this.emit('stun', { x: s.x, y: p.y });
+          this.pellets.splice(i, 1);
+        } else if (s.y > H + 12) {
+          this.pellets.splice(i, 1);
+        }
+        continue;
+      }
+      if (s.x < 3) {
+        s.x = 3;
+        s.vx = Math.abs(s.vx);
+      } else if (s.x > W - 3) {
+        s.x = W - 3;
+        s.vx = -Math.abs(s.vx);
+      }
+      if (s.y < 3) {
+        s.y = 3;
+        s.vy = Math.abs(s.vy);
+      }
+      const hit = this.brickAt(s.x, s.y);
+      if (hit) {
+        this.emit('spark', { x: s.x, y: s.y, color: s.kind === 'seed' ? '#d9a066' : '#bfeeff' });
+        this.hitBrick(hit, 1);
+        this.pellets.splice(i, 1);
+      } else if (s.life <= 0 || s.y > H + 10) {
+        this.pellets.splice(i, 1);
+      }
+    }
+
+    // --- arılar: her biri bir tuğla seçer, gidip bir kez vurur
+    for (let i = this.bees.length - 1; i >= 0; i--) {
+      const bee = this.bees[i];
+      bee.px = bee.x;
+      bee.py = bee.y;
+      bee.life -= dt;
+      bee.ph += dt * 9;
+      if (bee.life > 0 && (!bee.target || !bee.target.alive || bee.target.stone)) bee.target = this.beeTarget(bee);
+      if (bee.life <= 0 || !bee.target) {
+        // İş kalmadı: yukarı uçup gider.
+        bee.target = null;
+        bee.vy -= 700 * dt;
+        bee.x += bee.vx * dt;
+        bee.y += bee.vy * dt;
+        if (bee.y < -20 || bee.life < -3) this.bees.splice(i, 1);
+        continue;
+      }
+      const t = bee.target;
+      const dx = t.x + t.w / 2 - bee.x;
+      const dy = t.y + t.h / 2 - bee.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < 10) {
+        this.emit('sting', { x: bee.x, y: bee.y });
+        this.hitBrick(t, 1);
+        this.bees.splice(i, 1);
+        continue;
+      }
+      // Hedefe yaklaşınca yavaşla: etrafında dönüp durmasın.
+      const speed = Math.min(280, 70 + d * 5);
+      const wob = Math.sin(bee.ph) * 60 * Math.min(1, d / 70);
+      const k = Math.min(1, dt * 9);
+      bee.vx += ((dx / d) * speed - (dy / d) * wob - bee.vx) * k;
+      bee.vy += ((dy / d) * speed + (dx / d) * wob - bee.vy) * k;
+      bee.x += bee.vx * dt;
+      bee.y += bee.vy * dt;
+    }
+
+    // --- karga: düşmekte olan iyi güçleri kapar (rakete çok yaklaşmış olanlara yetişemez)
+    const cr = this.crow;
+    if (cr) {
+      cr.px = cr.x;
+      cr.py = cr.y;
+      let tx;
+      let ty;
+      let speed;
+      if (this.fx.crow <= 0) {
+        tx = cr.x + cr.face * 300;
+        ty = -90;
+        speed = 430;
+      } else {
+        let tgt = null;
+        let bd = Infinity;
+        for (const d of this.drops) {
+          if (!POWERS[d.kind].good || d.y > 560) continue;
+          const dd = (d.x - cr.x) ** 2 + (d.y - cr.y) ** 2;
+          if (dd < bd) {
+            bd = dd;
+            tgt = d;
+          }
+        }
+        if (tgt && bd < 18 * 18) {
+          this.drops.splice(this.drops.indexOf(tgt), 1);
+          this.emit('snatch', { x: tgt.x, y: tgt.y, kind: tgt.kind });
+          tgt = null;
+        }
+        if (tgt) {
+          tx = tgt.x;
+          ty = tgt.y;
+          speed = 520;
+        } else {
+          tx = W / 2 + Math.sin(this.time * 0.9) * 160;
+          ty = 232 + Math.sin(this.time * 2.1) * 26;
+          speed = 190;
+        }
+      }
+      const dx = tx - cr.x;
+      const dy = ty - cr.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const go = Math.min(d, speed * dt);
+      cr.x += (dx / d) * go;
+      cr.y += (dy / d) * go;
+      if (Math.abs(dx) > 3) cr.face = dx < 0 ? -1 : 1;
+      if (cr.y < -60) this.crow = null;
+    }
+
+    // --- sırası gelen gecikmeli hasarlar
+    for (let i = this.queue.length - 1; i >= 0; i--) {
+      const q = this.queue[i];
+      q.t -= dt;
+      if (q.t > 0) continue;
+      this.queue.splice(i, 1);
+      const br = q.br;
+      if (!br.alive || solid(br)) continue;
+      this.emit('zap', { kind: q.kind, x: br.x + br.w / 2, y: br.y + br.h / 2, bx: br.x, by: br.y });
+      this.hitBrick(br, q.dmg);
+    }
+  }
+
+  /** Solucanın topraktan çıkacağı yer: üstünde kırılacak tuğla olan bir sütun. */
+  digSpot(fromX) {
+    const cols = [];
+    for (const br of this.bricks) if (br.alive && !solid(br)) cols.push(br.x + br.w / 2);
+    for (let tries = 0; tries < 6 && cols.length; tries++) {
+      const x = cols[Math.floor(Math.random() * cols.length)];
+      if (Math.abs(x - fromX) > 50) return x;
+    }
+    return 40 + Math.random() * (W - 80);
+  }
+
+  /** Balkabağı: vurulan tuğlanın dört komşusu da bir vuruş alır. */
+  splash(br) {
+    let any = false;
+    for (const [dc, dr] of NEAR) {
+      const row = this.grid[br.r + dr];
+      const n = row && row[br.c + dc];
+      if (!n || !n.alive || solid(n)) continue;
+      this.hitBrick(n, 1);
+      any = true;
+    }
+    if (any) this.emit('thump', { x: br.x + br.w / 2, y: br.y + br.h / 2 });
+  }
+
+  /** Sarmaşık: vurulan tuğlaya bitişik, aynı renkteki tuğlalar sırayla kırılır. */
+  spreadIvy(origin) {
+    const seen = new Set([origin.r * COLS + origin.c]);
+    let frontier = [[origin.c, origin.r]];
+    let found = 0;
+    for (let depth = 1; frontier.length && found < IVY_MAX; depth++) {
+      const next = [];
+      for (const [c, r] of frontier) {
+        for (const [dc, dr] of NEAR) {
+          const row = this.grid[r + dr];
+          const n = row && row[c + dc];
+          if (!n || !n.alive || solid(n) || n.type === 'bomb' || n.color !== origin.color) continue;
+          const key = n.r * COLS + n.c;
+          if (seen.has(key) || found >= IVY_MAX) continue;
+          seen.add(key);
+          found++;
+          next.push([n.c, n.r]);
+          this.queue.push({ t: depth * 0.06, br: n, dmg: 99, kind: 'ivy' });
+        }
+      }
+      frontier = next;
+    }
+    if (!found) return; // yayılacak yer yoksa vuruş harcanmaz
+    this.ivy--;
+    this.emit('ivy', { x: origin.x + origin.w / 2, y: origin.y + origin.h / 2, left: this.ivy });
+  }
+
+  /** Tohum Topu: top bir tuğlaya vurunca iki küçük tohum saçılır. */
+  spawnSeeds(b) {
+    for (let i = 0; i < 2 && this.pellets.length < 40; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.8;
+      this.pellets.push({
+        kind: 'seed',
+        x: b.x, y: b.y, px: b.x, py: b.y,
+        vx: Math.cos(a) * 320,
+        vy: Math.sin(a) * 320,
+        life: 1.1,
+      });
+    }
+  }
+
+  spawnBees(x, y) {
+    for (let i = 0; i < BEE_COUNT; i++) {
+      const off = i - (BEE_COUNT - 1) / 2;
+      this.bees.push({
+        x: clamp(x + off * 9, 8, W - 8), y: y - 8,
+        px: x, py: y - 8,
+        vx: off * 45, vy: -200,
+        target: null,
+        life: 7,
+        ph: Math.random() * 6.28,
+      });
+    }
+  }
+
+  /** En yakın kırılabilir tuğla; mümkünse başka arının seçmediği. */
+  beeTarget(bee) {
+    let best = null;
+    let bestD = Infinity;
+    for (let pass = 0; pass < 2 && !best; pass++) {
+      for (const br of this.bricks) {
+        if (!br.alive || solid(br)) continue;
+        if (pass === 0 && this.bees.some((o) => o !== bee && o.target === br)) continue;
+        const d = (br.x + br.w / 2 - bee.x) ** 2 + (br.y + br.h / 2 - bee.y) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = br;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Gökkuşağı: sahadaki bir renk seçilir (çok olan daha olası), o renkteki her tuğla bir vuruş alır. */
+  rainbow() {
+    const groups = new Map();
+    let count = 0;
+    for (const br of this.bricks) {
+      if (!br.alive || solid(br) || br.type === 'bomb') continue;
+      if (!groups.has(br.color)) groups.set(br.color, []);
+      groups.get(br.color).push(br);
+      count++;
+    }
+    if (!count) return;
+    let roll = Math.random() * count;
+    let color = null;
+    for (const [k, list] of groups) {
+      color = k;
+      roll -= list.length;
+      if (roll <= 0) break;
+    }
+    for (const br of groups.get(color)) {
+      this.queue.push({ t: 0.12 + (br.x / W) * 0.45, br, dmg: 1, kind: 'rainbow' });
+    }
+    this.emit('rainbow', { color });
+  }
+
+  /** Yabani Ot: kırılmış birkaç tuğla tek vuruşluk olarak geri biter. */
+  growWeeds() {
+    const pad = this.rad + 3;
+    const free = (br) => this.balls.every((b) => {
+      if (b.dive > 0) return true;
+      const dx = b.x - clamp(b.x, br.x, br.x + br.w);
+      const dy = b.y - clamp(b.y, br.y, br.y + br.h);
+      return dx * dx + dy * dy > pad * pad;
+    });
+    const dead = this.bricks.filter((br) => !br.alive && br.type !== 'metal' && free(br));
+    // Önce duran tuğlalara bitişik olanlar: ot var olan şekilden yayılır.
+    const score = (br) => {
+      let n = 0;
+      for (const [dc, dr] of NEAR) {
+        const row = this.grid[br.r + dr];
+        if (row && row[br.c + dc]) n++;
+      }
+      return n + Math.random();
+    };
+    const picks = dead.map((br) => [score(br), br]).sort((a, b) => b[0] - a[0]).slice(0, WEED_COUNT);
+    for (const [, br] of picks) {
+      if (br.type === 'bomb') br.color = WEED_COLOR;
+      br.type = 'normal';
+      br.hp = 1;
+      br.maxHp = 1;
+      br.points = POINTS[1];
+      br.stone = false;
+      br.alive = true;
+      this.grid[br.r][br.c] = br;
+      this.remaining++;
+      this.emit('grow', { x: br.x + br.w / 2, y: br.y + br.h / 2, bx: br.x, by: br.y });
+    }
+    if (picks.length) this.dirty = true;
+  }
+
+  /** Taşlaşma: en alttaki birkaç tuğla süre bitene kadar kırılmaz olur. */
+  petrify() {
+    this.clearStone();
+    const live = this.bricks.filter((br) => br.alive && br.type !== 'metal');
+    // Kırılacak bir şeyler hep kalsın: az tuğla varsa hepsini taşlaştırma.
+    const n = Math.min(STONE_COUNT, live.length - 3);
+    if (n <= 0) {
+      this.fx.stone = 0;
+      return;
+    }
+    live.sort((a, b) => b.r - a.r || Math.random() - 0.5);
+    for (const br of live.slice(0, n)) {
+      br.stone = true;
+      this.emit('stone', { x: br.x + br.w / 2, y: br.y + br.h / 2, bx: br.x, by: br.y });
+    }
+    this.fx.stone = POWERS.stone.dur;
+    this.dirty = true;
+  }
+
+  clearStone() {
+    for (const br of this.bricks) {
+      if (!br.stone) continue;
+      br.stone = false;
+      this.dirty = true;
+    }
+  }
+
   loseLife() {
     this.lives--;
+    this.lost++;
     for (const kind in this.fx) this.fx[kind] = 0;
     this.drops.length = 0;
     this.lasers.length = 0;
+    this.pellets.length = 0;
+    this.bees.length = 0;
+    this.queue.length = 0;
+    this.ivy = 0;
+    this.stun = 0;
+    this.crow = null;
+    this.clearStone();
     this.combo = 0;
     this.speed = this.baseSpeed + (this.speed - this.baseSpeed) * 0.4;
     this.emit('lose', { lives: this.lives });

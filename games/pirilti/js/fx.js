@@ -18,6 +18,7 @@ export class Fx {
     this.paddlePop = 0;
     this.tint = 0;
     this.banner = null;
+    this.sweep = null;
   }
 
   burst(x, y, color, n, speed = 160, life = 0.5, size = 3) {
@@ -33,11 +34,14 @@ export class Fx {
         max,
         color,
         size: size * (0.6 + Math.random() * 0.7),
+        rot: Math.random() * 6.28,
+        vr: (Math.random() - 0.5) * 16,
       });
     }
   }
 
-  popup(x, y, text, color = '#ffffff', size = 14) {
+  /** color: null = temanın yazı rengi, 'bad' = uyarı rengi, ya da doğrudan bir renk. */
+  popup(x, y, text, color = null, size = 14) {
     if (this.popups.length >= 14) this.popups.shift();
     this.popups.push({ x, y, text, color, size, t: 0, max: 0.95, dx: (Math.random() - 0.5) * 18 });
   }
@@ -81,12 +85,17 @@ export class Fx {
         continue;
       }
       p.vy += 380 * dt;
+      p.rot += p.vr * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
     }
     this.age(this.popups, dt);
     this.age(this.rings, dt);
     this.age(this.flashes, dt);
+    if (this.sweep) {
+      this.sweep.t += dt;
+      if (this.sweep.t >= this.sweep.max) this.sweep = null;
+    }
     if (this.banner) {
       this.banner.t += dt;
       if (this.banner.t >= this.banner.max) this.banner = null;

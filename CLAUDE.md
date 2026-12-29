@@ -31,3 +31,14 @@ Site ve oyunların dili Türkçe.
 Simülasyon mantığı çizimden ayrı tutulur (`games/pirilti/js/world.js` gibi), böylece tarayıcı konsolunda
 hızlandırılmış bot ile bütün bölümler denenebilir. Sonra gerçek fare/dokunma/klavye olaylarıyla,
 masaüstü ve 375×812 görünümde oynayarak doğrula. Tarayıcı paneli gizliyken sayfa yavaşlar; fps ölçümü için paneli göster.
+
+Flowers'ın (klasör ve kayıt anahtarı eski adıyla `pirilti`) bölümleri elle yazılmaz, `games/pirilti/js/gen.js` üretir: bölüm numarası tohumdur, aynı numara herkeste
+aynı bölümü verir. Üretim kurallarını ya da `motifs.js` içindeki şekilleri değiştirince `GEN_VERSION`'ı artır
+(yoksa oyuncunun bildiği bölümler sessizce değişir) ve 1–300 arası bölümleri tarayıp (erişilebilirlik, tuğla sayısı,
+bot ile bitirilebilirlik) yeniden doğrula.
+
+## Görünüm
+
+Ortak dil "kağıt kesme bahçe": krem kağıt (`#fbf3e4`), koyu mürekkep çizgi (`#2e2a4f`), altında sert gölge dudağı olan
+çıkartma gibi düğme ve kartlar, mat renkler. Neon, parlama, koyu mor zemin ve emoji simge kullanılmaz.
+Can ve bölüm puanı kalp/yıldız değil çiçektir.
